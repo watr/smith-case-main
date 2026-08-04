@@ -319,7 +319,7 @@ fi
 ###############################################################################
 
 if command -v lazygit >/dev/null 2>&1; then
-  lazygit_config_dir="${HOME}/Library/Application Support/lazygit"
+  lazygit_config_dir=$(lazygit --print-config-dir)
   lazygit_config="${lazygit_config_dir}/config.yml"
 
   if [ ! -d "${lazygit_config_dir}" ]; then
