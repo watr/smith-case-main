@@ -365,6 +365,67 @@ EOF
     mv "${lazygit_config_tmp}" "${lazygit_config}"
     log "Enabled lazygit git.overrideGpg."
   fi
+
+  if grep -Fq "command: 'gh repo view --web 2>&1'" "${lazygit_config}"; then
+    log "lazygit GitHub shortcut already configured."
+  elif grep -Fq "description: 'Open repository on GitHub'" "${lazygit_config}"; then
+    lazygit_config_tmp="${lazygit_config}.tmp"
+    awk '
+      /command: .*git remote get-url origin/ {
+        print "    command: \047gh repo view --web 2>&1\047"
+        next
+      }
+      /description: \047Open repository on GitHub\047/ {
+        github_command = 1
+        print
+        next
+      }
+      github_command == 1 && /^[[:space:]]*output:/ {
+        print "    output: popup"
+        print "    outputTitle: \047GitHub\047"
+        github_command = 0
+        next
+      }
+      { print }
+    ' "${lazygit_config}" > "${lazygit_config_tmp}"
+    mv "${lazygit_config_tmp}" "${lazygit_config}"
+    log "Updated lazygit GitHub shortcut to use gh."
+  else
+    lazygit_config_tmp="${lazygit_config}.tmp"
+    awk '
+      function print_github_command() {
+        print "  - key: \047<c-g>\047"
+        print "    context: \047global\047"
+        print "    command: \047gh repo view --web 2>&1\047"
+        print "    description: \047Open repository on GitHub\047"
+        print "    output: popup"
+        print "    outputTitle: \047GitHub\047"
+      }
+      BEGIN { inserted = 0 }
+      /^customCommands:[[:space:]]*\[\][[:space:]]*$/ && inserted == 0 {
+        print "customCommands:"
+        print_github_command()
+        inserted = 1
+        next
+      }
+      /^customCommands:[[:space:]]*$/ && inserted == 0 {
+        print
+        print_github_command()
+        inserted = 1
+        next
+      }
+      { print }
+      END {
+        if (inserted == 0) {
+          print ""
+          print "customCommands:"
+          print_github_command()
+        }
+      }
+    ' "${lazygit_config}" > "${lazygit_config_tmp}"
+    mv "${lazygit_config_tmp}" "${lazygit_config}"
+    log "Configured Ctrl-G to open the current repository on GitHub."
+  fi
 else
   log "lazygit not found. Skipped lazygit configuration."
 fi
