@@ -1,0 +1,19 @@
+[include]
+	path = ~/.config/git/config.local
+
+[init]
+	defaultBranch = main
+[gpg]
+	format = ssh
+[gpg "ssh"]
+	program = /Applications/1Password.app/Contents/MacOS/op-ssh-sign
+[commit]
+	gpgsign = true
+[gc]
+	auto = 0
+[http]
+	postBuffer = 524288000
+	lowSpeedLimit = 0
+	lowSpeedTime = 999999
+[submodule]
+	recurse = true
