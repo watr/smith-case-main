@@ -174,19 +174,47 @@ fi
 # ⚙️ GIT CONFIGURATION
 ###############################################################################
 
+local_git_dir="${dot_dir}/.config/git"
+local_git_config="${local_git_dir}/config"
+local_git_ignore="${local_git_dir}/ignore"
 git_dir="${HOME}/.config/git"
+home_git_config="${git_dir}/config"
+git_local_config="${git_dir}/config.local"
+legacy_git_config="${HOME}/.gitconfig"
+
 if [ ! -d "${git_dir}" ]; then
   mkdir -p "${git_dir}"
   log "Created Git configuration directory at $git_dir..."
 fi
 
-# Link global .gitignore
-command ln -snf "${dot_dir}/.gitignore_global" "${git_dir}/ignore"
+# Link shared Git configuration and global ignore rules.
+link_preserving_existing "${local_git_config}" "${home_git_config}" "Git config"
+command ln -snf "${local_git_ignore}" "${git_dir}/ignore"
 
-# Ensure default branch is set
-default_branch="$(git config --list --global 2>/dev/null | sed -nr 's/(^init.defaultBranch=)(.*)$/\2/pi')"
-if [ -z "${default_branch}" ]; then
-  git config --global init.defaultBranch main
+# Migrate the legacy global config into the untracked, machine-local include.
+# Shared keys are removed so the repository-managed config remains authoritative.
+if [ -f "${legacy_git_config}" ] && [ ! -L "${legacy_git_config}" ]; then
+  if [ ! -e "${git_local_config}" ]; then
+    mv "${legacy_git_config}" "${git_local_config}"
+
+    for managed_git_key in \
+      init.defaultBranch \
+      gpg.format \
+      gpg.ssh.program \
+      commit.gpgsign \
+      gc.auto \
+      http.postBuffer \
+      http.lowSpeedLimit \
+      http.lowSpeedTime \
+      submodule.recurse; do
+      git config --file "${git_local_config}" --unset-all "${managed_git_key}" 2>/dev/null || true
+    done
+
+    chmod 600 "${git_local_config}"
+    log "Migrated legacy Git config to ${git_local_config}."
+  else
+    log "⚠️  Warning: Both ${legacy_git_config} and ${git_local_config} exist. Skipped legacy Git config migration."
+  fi
 fi
 
 
@@ -450,8 +478,9 @@ if command -v gh >/dev/null 2>&1; then
     if [ -n "${gh_login}" ]; then
       # Use GitHub name if available, otherwise use login
       git_name="${gh_name:-$gh_login}"
-      git config --global user.name "${git_name}"
-      git config --global user.email "${gh_login}@users.noreply.github.com"
+      git config --file "${git_local_config}" user.name "${git_name}"
+      git config --file "${git_local_config}" user.email "${gh_login}@users.noreply.github.com"
+      chmod 600 "${git_local_config}"
       log "Git user configured: ${git_name} <${gh_login}@users.noreply.github.com>"
     else
       log "⚠️  Could not retrieve GitHub user information"
@@ -468,9 +497,6 @@ fi
 ###############################################################################
 
 log "Configuring Git commit signing with 1Password..."
-git config --global gpg.format ssh
-git config --global commit.gpgsign true
-git config --global gpg.ssh.program "/Applications/1Password.app/Contents/MacOS/op-ssh-sign"
 
 # Set up allowed signers file for SSH signature verification
 ssh_dir="${HOME}/.ssh"
@@ -487,12 +513,13 @@ op_agent_sock="${HOME}/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent
 if [ -S "${op_agent_sock}" ]; then
   ssh_key=$(SSH_AUTH_SOCK="${op_agent_sock}" ssh-add -L 2>/dev/null | grep -iE "(署名|sign)" | grep -viE "auth" | head -n1)
   if [ -n "${ssh_key}" ]; then
-    git config --global user.signingkey "${ssh_key}"
+    git config --file "${git_local_config}" user.signingkey "${ssh_key}"
     # Create allowed_signers file with user's email and SSH key
-    user_email=$(git config --global user.email 2>/dev/null || echo "")
+    user_email=$(git config --file "${git_local_config}" user.email 2>/dev/null || echo "")
     if [ -n "${user_email}" ]; then
       echo "${user_email} ${ssh_key}" > "${allowed_signers}"
-      git config --global gpg.ssh.allowedSignersFile "${allowed_signers}"
+      git config --file "${git_local_config}" gpg.ssh.allowedSignersFile "${allowed_signers}"
+      chmod 600 "${git_local_config}"
       log "Git commit signing configured with 1Password SSH key (signing key)"
     fi
   else
