@@ -239,6 +239,45 @@ function reload() {
   echo "✅ Reloaded"
 }
 
+# 🔹 amazonclean
+# Convert an Amazon.co.jp product URL in the pasteboard to its canonical URL,
+# print it, and copy the cleaned URL back to the pasteboard.
+# Example:
+#   % amazonclean
+#   https://www.amazon.co.jp/dp/B012345678
+function amazonclean() {
+  local url cleaned
+  url="$(pbpaste)"
+
+  # pasteboard が空
+  if [ -z "$url" ]; then
+    echo "Error: pasteboard が空です。" >&2
+    return 1
+  fi
+
+  # Amazon.co.jp の URL ではない
+  if ! printf '%s\n' "$url" \
+    | grep -Eq '^https?://(www\.)?amazon\.co\.jp/'; then
+    echo "Error: pasteboard に Amazon.co.jp の URL がありません。" >&2
+    return 1
+  fi
+
+  # Amazon だが商品 URL ではない
+  if ! printf '%s\n' "$url" \
+    | grep -Eq '/(dp|gp/product|gp/aw/d)/[[:alnum:]]{10}([/?#]|$)'; then
+    echo "Error: Amazon.co.jp の URL ですが、商品 URL ではありません。" >&2
+    return 1
+  fi
+
+  cleaned="$(
+    printf '%s\n' "$url" \
+      | sed -E 's#^https?://(www\.)?amazon\.co\.jp/.*(dp|gp/product|gp/aw/d)/([[:alnum:]]{10}).*$#https://www.amazon.co.jp/dp/\3#'
+  )"
+
+  printf '%s\n' "$cleaned"
+  printf '%s' "$cleaned" | pbcopy
+}
+
 # Cursor (if installed)
 [ -d "$HOME/.local/bin" ] && export PATH="$HOME/.local/bin:$PATH"
 
