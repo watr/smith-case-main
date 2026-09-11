@@ -1,63 +1,71 @@
 ---
 name: git-commit
-description: "Use when preparing git commits, staging changes, writing commit messages, checking signed commits, or pushing release branches and tags."
+description: "Use when preparing or splitting git commits, staging changes, writing commit messages, verifying commit signatures, or checking commits before a push."
 ---
 
 # Git commit workflow
 
-この skill は、commit の作成・分割・署名確認・push 前確認を行うときに使う。
+commit の変更範囲を整理し、ローカルでは署名なしで作業を進め、push 前に署名要件を確認する。commit の依頼だけで push や tag 作成まで行わない。すでに依頼された操作は、追加の承認を挟まず進める。
 
 ## 基本方針
 
-- 明示的に「署名しない」と指示されていない限り、commit は必ず署名付きで作成する。
-- commit 作成時は原則として `git commit -S` を使う。
-- commit メッセージに AI / Agent / ツール名や「AIを使用した」「生成した」などの記述を含めない。
-- commit は「どのツールを使ったか」ではなく「何を変更したか」を記録する。
-- generated files、lockfile、framework、画像などを含める場合は、それが意図した変更か確認する。
+- commit は個別の指示を待たず、依頼された作業の意味のある区切りで適宜実施する。変更範囲と必要な検証を確認してから commit し、無関係な既存の変更は含めない。ユーザーが commit の保留を指定した場合は従う。
+- ローカル commit は署名不要とし、通常は `git commit --no-gpg-sign` を使う。自動署名設定があっても、鍵の認証待ちで Agent の作業を止めない。永続的な Git 設定は変更しない。
+- push する commit は原則として署名済みで検証可能にする。ただし、ユーザーの明示的な指示、または適用されるドキュメントに署名なしでの push を許可する記述があれば、その範囲で例外を認める。ローカル commit の署名省略だけを許可する記述は push の例外と解釈しない。
+- commit メッセージは変更内容を記録する。作成に使った AI / Agent / ツール名や、AI の使用・生成を示す記述、作成者としての trailer を追加しない。
+- 変更対象そのものの製品名・設定名は、内容の説明に必要なら記載する。
+- 既存の変更を勝手に破棄・退避・unstage しない。履歴の書き換えは依頼範囲に含まれる場合だけ行う。
 
-## Commit 前の確認
+## 変更範囲と分割
 
-1. `git status --short --branch` で作業ツリーを確認する。
-2. `git diff` と `git diff --cached` で unstaged / staged の差分を確認する。
-3. 変更の目的が複数ある場合は commit を分ける。
-4. stage するファイルは明示的に選ぶ。`git add .` は使わない。
-5. 未追跡ファイルを含める場合は、今回の commit に必要か確認する。
-6. commit 前に必要な build / test / lint を実行または実行できない理由を確認する。
+1. `git status --short --branch` で現在の branch と変更を確認する。version 指定の作業は対象 version の branch 上で行う。切り替えに既存の変更が支障となる場合は、勝手に破棄しない。
+2. `git diff` と `git diff --cached` を確認する。未追跡ファイルは内容も読み、依頼対象と既存の変更を区別する。既存の staged 変更を今回の commit に含めてよいか不明なら、範囲を確認する。
+3. 独立して説明・取り消しできる目的ごとに commit を分ける。同じ変更に必要な実装・テスト・lockfile などはまとめ、ファイルの種類だけで分割しない。
+4. `git add -- <path>...` で対象を明示する。同じファイルに別目的の変更が混在する場合は hunk 単位で stage する。`git add .`、`git add -A`、`git commit -a` で無関係な変更を巻き込まない。
+5. stage 後に `git diff --cached --stat` と `git diff --cached` で、実際に commit される全差分を確認する。生成物・lockfile・画像なども意図した内容か確認する。
+6. 変更に応じた build / test / lint と repository の必須チェックを行う。文書だけの変更に無関係な build は要求しない。未実施・失敗した検証は最終報告で明記する。
 
 ## Commit メッセージ
 
-- 基本は短い English の imperative subject にする。
-- 形式は `Add ...` / `Remove ...` / `Fix ...` / `Update ...` / `Switch ...` などを使う。
-- `Fix 1Password key selection for Git commit signing` くらいの簡潔さを目安にする。
-- 内容が分かる短い件名にする。必要がなければ body は書かない。
-- AI / Agent / ツール名は書かない。
+- repository の規約とユーザーの指定を優先し、基本は短い English の imperative subject にする。
+- `Add ...` / `Remove ...` / `Fix ...` / `Update ...` / `Switch ...` などで、何が変わったかを具体的に示す。
+- 件名で十分なら body は不要。差分だけでは分からない理由・制約がある場合に補足する。
+- 複数行のメッセージは一時ファイルに書き、`git commit --no-gpg-sign -F <message-file>` で渡す。シェルの展開で本文が変わらないようにする。
 
-良い例:
+例:
 
-- Add git commit skill setup to bootstrap
-- Remove unused zsh helpers
-- Switch Claude Code to native install in bootstrap
-- Fix null handling in payment service
+- `Add commit signature verification to pre-push hook`
+- `Remove unused zsh helpers`
+- `Fix null handling in payment service`
 
-悪い例:
+`Fix`、`Update files` のような曖昧な件名や、`Apply AI changes`、`Update code with Cursor` のような作成手段の記載は避ける。
 
-- Fix
-- Add stuff
-- Update files
-- Apply AI changes
-- Update code with Cursor
-- Updated code
+## ローカル commit の作成
 
-## 署名確認
+- commit を作成したら `git show --stat --oneline HEAD` と `git status --short` で内容と残りの変更を確認する。署名検証はローカル作業の完了条件にしない。
+- ローカルでの署名を明示的に依頼された場合は `git commit -S` を使い、`git verify-commit HEAD` で検証する。
+- commit や hook の失敗後は、HEAD と index の状態を確認してから再試行する。`--no-verify` で無関係なチェックを回避しない。
 
-- push 前に、push 対象の commit が署名済みで検証可能であることを確認する。
-- 未署名または署名検証できない commit は push しない。
-- repository に署名検証用の hook がある場合は最後の強制チェックとして残す。
-- hook が未設定の場合は repository の setup script を探して有効化する。
+## Push 前の確認
 
-## Push / tag の注意
+push を依頼された場合に行う。
 
-- branch 名や tag 名が release version を表す場合は、その version の意味に合う commit を指しているか確認する。
-- release tag は「その version のソース」を表す commit に付ける。
-- build 対応や hotfix が次 version 扱いなら、branch / tag 名も次 version に揃える。
-- remote branch の削除や tag の付け直しは履歴上の意味を変えるため、ユーザーの明示的な指示がある場合だけ行う。
+1. remote、送信元 ref、送信先 ref を確認する。upstream と push 先が同じとは限らないので、引数なしの push 先を推測しない。
+2. 署名なしでの push を許可する明示的な指示や、適用されるドキュメントの記述を確認する。例外があれば根拠と対象範囲を把握し、その範囲では未署名を理由に作業を止めず、署名の追加・検証を必須にしない。署名済み commit の検証失敗は、未署名の許可だけで無視しない。
+3. 対象 remote の情報を更新し、送信先 branch がある場合は `git rev-list <remote-tip>..<local-tip>` で到達可能性の差を列挙する。merge で取り込んだ commit も含める。複数 ref を送る場合は各 ref を確認する。新規 branch では取得済みの remote refs と比較し、remote に存在しない commit を列挙する。比較基準を確定できない場合は、対象 tip から到達する全 commit を対象とする。
+4. 例外対象外の未署名 commit には push 前に署名を付ける。今回の作業で作成した未公開 commit は、push 準備として内容・メッセージ・分割を保持して署名し直してよい。署名の追加は SHA と子孫 commit を変えるため、既存・共有済みの履歴や他者の commit を勝手に amend / rebase しない。merge を含む場合はトポロジーも保持する。
+5. 署名が必要な各 SHA に `git verify-commit <sha>` を実行し、成功を確認する。署名の存在だけでは検証済みとしない。未署名が残るか検証に失敗した場合は push を止め、該当 SHA と理由を報告する。明示的な例外なしに未署名 push へ切り替えない。
+6. repository に署名検証用 pre-push hook がある場合は、内容と現在の `core.hooksPath` を確認し、repository の setup 手順で有効化する。例外を適用する場合は、hook が提供する署名チェック限定の例外手段を使う。無関係なチェックまで無効化せず、例外手段がなければ競合を報告する。
+7. 検証した ref を明示して push する。署名の追加などで ref が変わった場合は、対象を列挙し直して確認する。
+
+署名に失敗した場合は、未署名と検証環境の問題を区別する。`git config --show-origin --get <key>` で `gpg.format`、`user.signingkey`、`commit.gpgsign`、SSH 署名なら `gpg.ssh.allowedSignersFile` を確認する。秘密鍵を表示せず、検証を通すためだけに未知の鍵を信頼しない。署名が必要な push ができなくても、進められるローカル作業は継続する。
+
+## Release branch / tag
+
+- version branch と release tag は、その version のソースを表す commit を指しているか確認する。次 version の作業を旧 version の tag に混ぜない。
+- tag を push する場合も、その tag が指す commit と今回送る commit に同じ署名要件・例外を適用する。annotated tag 自体の署名は別の検証であり、commit の検証を代替しない。
+- remote branch の削除、既存 tag の付け直し、force push は、明示的に依頼された場合だけ行う。
+
+## 完了報告
+
+作成した commit の短い SHA と件名、署名の有無（検証した場合はその結果）、実施したチェックを簡潔に伝える。push した場合は送信先も示し、署名なしの例外を適用した場合はその根拠も伝える。残った変更や未解決の失敗があれば明記する。

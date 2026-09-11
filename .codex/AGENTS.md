@@ -1,13 +1,14 @@
 ## Personal Rules
 
 ### Commit policy
-- 明示的に「署名しない」と指示されていない限り、commit は必ず署名付きで作成すること
+- commit は個別の指示を待たず、依頼された作業の意味のある区切りで、変更範囲と必要な検証を確認して適宜実施すること。無関係な既存の変更は含めず、明示的な保留指示がある場合は従うこと
+- ローカル commit は署名不要とし、通常は `git commit --no-gpg-sign` を使って署名の認証待ちで Agent の作業を止めないこと
 - commit メッセージに AI / Agent / ツール名や「AIを使用した」「生成した」などの記述を含めないこと
-- `git push` 前に、push 対象の commit が署名済みで検証可能であることを確認すること
-- commit 作成・分割・メッセージ・署名確認の具体手順は `~/.codex/skills/git-commit/SKILL.md` に従うこと
+- `git push` 前に、push 対象の commit が署名済みで検証可能であることを確認すること。ただし、ユーザーの明示的な指示または適用されるドキュメントに署名なしでの push を許可する記述がある場合は、その範囲で署名なしの push を認めること
+- commit 作成・分割・メッセージ・署名確認の具体手順は `~/.agents/skills/git-commit/SKILL.md` に従うこと
 
 ### Git hooks
-- repository に署名検証用の pre-push hook がある場合は有効化して使うこと
+- repository に署名検証用の pre-push hook がある場合は有効化して使うこと。署名なしの push が許可されている場合は、hook が提供する署名チェック限定の例外手段を使い、無関係なチェックは維持すること
 
 ### Branch workflow
 - version 番号の付いた作業では、対象 version の branch 上で作業すること
