@@ -240,13 +240,15 @@ function reload() {
 }
 
 # 🔹 amazonclean
-# Convert an Amazon.co.jp product URL in the pasteboard to its canonical URL,
-# print it, and copy the cleaned URL back to the pasteboard.
+# Clean an Amazon.co.jp product or keyword search URL in the pasteboard.
+# Searches keep only the keyword and use Amazon.co.jp as the seller.
+# Print the cleaned URL and copy it back to the pasteboard.
 # Example:
 #   % amazonclean
 #   https://www.amazon.co.jp/dp/B012345678
+#   https://www.amazon.co.jp/s?k=usb+c&emi=AN1VRQENFRJN5
 function amazonclean() {
-  local url cleaned
+  local url cleaned url_path query param keyword
   url="$(pbpaste)"
 
   # pasteboard が空
@@ -262,17 +264,37 @@ function amazonclean() {
     return 1
   fi
 
-  # Amazon だが商品 URL ではない
-  if ! printf '%s\n' "$url" \
+  url_path="${url#*://}"
+  url_path="/${url_path#*/}"
+  url_path="${url_path%%[?#]*}"
+
+  if [[ "$url_path" == /s || "$url_path" == /s/ || "$url_path" == /s/ref=* ]]; then
+    # エンコードされた検索語をそのまま残し、販売元以外の絞り込みや追跡情報を除く
+    if [[ "$url" == *\?* ]]; then
+      query="${url#*\?}"
+      query="${query%%\#*}"
+      for param in "${(@s:&:)query}"; do
+        if [[ "$param" == k=?* ]]; then
+          keyword="${param#k=}"
+          break
+        fi
+      done
+    fi
+    if [[ -z "$keyword" ]]; then
+      echo "Error: Amazon.co.jp の検索 URL に検索語がありません。" >&2
+      return 1
+    fi
+    cleaned="https://www.amazon.co.jp/s?k=${keyword}&emi=AN1VRQENFRJN5"
+  elif printf '%s\n' "$url" \
     | grep -Eq '/(dp|gp/product|gp/aw/d)/[[:alnum:]]{10}([/?#]|$)'; then
-    echo "Error: Amazon.co.jp の URL ですが、商品 URL ではありません。" >&2
+    cleaned="$(
+      printf '%s\n' "$url" \
+        | sed -E 's#^https?://(www\.)?amazon\.co\.jp/.*(dp|gp/product|gp/aw/d)/([[:alnum:]]{10}).*$#https://www.amazon.co.jp/dp/\3#'
+    )"
+  else
+    echo "Error: Amazon.co.jp の URL ですが、商品・検索 URL ではありません。" >&2
     return 1
   fi
-
-  cleaned="$(
-    printf '%s\n' "$url" \
-      | sed -E 's#^https?://(www\.)?amazon\.co\.jp/.*(dp|gp/product|gp/aw/d)/([[:alnum:]]{10}).*$#https://www.amazon.co.jp/dp/\3#'
-  )"
 
   printf '%s\n' "$cleaned"
   printf '%s' "$cleaned" | pbcopy
